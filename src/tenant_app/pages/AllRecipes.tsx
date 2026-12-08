@@ -2,6 +2,7 @@ import { PageWrapper } from '../components/layout/PageWrapper';
 import { SnapRecipeCamera } from '../components/recipe/SnapRecipeCamera';
 import { ImportRecipeUrl } from '../components/recipe/ImportRecipeUrl';
 import { ImportPinterestBoard } from '../components/recipe/ImportPinterestBoard';
+import { ImportTikTokRecipe } from '../components/recipe/ImportTikTokRecipe';
 import { ManualRecipeInput } from '../components/recipe/ManualRecipeInput';
 import { useNavigate, type NavigateFunction } from 'react-router-dom';
 import { useState, useMemo } from 'react';
@@ -209,6 +210,7 @@ export function AllRecipes() {
       action={
         <div className="flex items-center gap-0.5">
           <ManualRecipeInput />
+          <ImportTikTokRecipe />
           <ImportPinterestBoard />
           <ImportRecipeUrl />
           <SnapRecipeCamera />

@@ -9,7 +9,7 @@ export interface Recipe {
   ingredients: Ingredient[];
   instructions: string[];
   imageUrl?: string;
-  source?: 'manual' | 'camera' | 'url' | 'pinterest';
+  source?: 'manual' | 'camera' | 'url' | 'pinterest' | 'tiktok';
   sourceUrl?: string;
   tags?: string[];
   createdAt: number;

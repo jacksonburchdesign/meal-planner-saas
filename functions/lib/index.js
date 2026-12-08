@@ -32,11 +32,22 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cleanupReadNotifications = exports.shareRecipe = exports.respondToConnection = exports.sendConnectionRequest = exports.generateWeeklyPlan = exports.processPinterestImport = exports.parseScannedRecipe = exports.importRecipeFromUrl = exports.api = exports.createCustomerPortalSession = exports.createCheckoutSession = void 0;
+exports.cleanupReadNotifications = exports.shareRecipe = exports.respondToConnection = exports.sendConnectionRequest = exports.generateWeeklyPlan = exports.processPinterestImport = exports.parseScannedRecipe = exports.importRecipeFromTikTok = exports.importRecipeFromUrl = exports.api = exports.createCustomerPortalSession = exports.createCheckoutSession = void 0;
 const functions = __importStar(require("firebase-functions"));
 const admin = __importStar(require("firebase-admin"));
 const stripe_1 = __importDefault(require("stripe"));
@@ -45,6 +56,7 @@ const cors_1 = __importDefault(require("cors"));
 const firestore_1 = require("firebase-functions/v2/firestore");
 const ai_1 = require("./ai");
 const scrapers_1 = require("./scrapers");
+const tiktok_1 = require("./tiktok");
 const ai_planner_1 = require("./ai-planner");
 // Initialize Firebase Admin
 admin.initializeApp();
@@ -285,6 +297,84 @@ exports.importRecipeFromUrl = functions.https.onCall(async (request) => {
             throw new functions.https.HttpsError('failed-precondition', 'This website blocks automatic recipe importing. Switch to "Paste Text" and paste the recipe directly!');
         }
         throw new functions.https.HttpsError('internal', 'Failed to extract recipe. Try pasting the recipe text directly.');
+    }
+});
+// ==========================================
+// IMPORT RECIPE FROM TIKTOK (oEmbed + Transcript + Vertex AI Video)
+// ==========================================
+exports.importRecipeFromTikTok = functions.https.onCall({
+    timeoutSeconds: 300,
+    memory: "512MiB",
+}, async (request) => {
+    if (!request.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
+    }
+    const { url, storagePath, mimeType, thumbnailUrl, captionHint } = request.data;
+    if (!(url === null || url === void 0 ? void 0 : url.trim()) && !(storagePath === null || storagePath === void 0 ? void 0 : storagePath.trim())) {
+        throw new functions.https.HttpsError('invalid-argument', 'Provide a TikTok URL or uploaded video.');
+    }
+    // Look up user securely to enforce tenant isolation
+    const userDoc = await admin.firestore().collection('users').doc(request.auth.uid).get();
+    const userData = userDoc.data();
+    if (!userData || !userData.familyId) {
+        throw new functions.https.HttpsError('permission-denied', 'No active family profile found.');
+    }
+    const myFamilyId = userData.familyId;
+    // MODE A: Multimodal video analysis via Vertex AI gs:// URI
+    if (storagePath === null || storagePath === void 0 ? void 0 : storagePath.trim()) {
+        const normalizedPath = storagePath.trim();
+        const expectedPrefix = `families/${myFamilyId}/imports/`;
+        if (!normalizedPath.startsWith(expectedPrefix) || normalizedPath.includes('..')) {
+            throw new functions.https.HttpsError('permission-denied', 'Invalid video storage path.');
+        }
+        const safeMime = mimeType && mimeType.startsWith('video/') ? mimeType : 'video/mp4';
+        const bucket = admin.storage().bucket();
+        const gcsUri = `gs://${bucket.name}/${normalizedPath}`;
+        try {
+            const parsedRecipe = await (0, ai_1.extractRecipeFromVideo)(gcsUri, safeMime, captionHint);
+            const finalRecipe = Object.assign(Object.assign(Object.assign(Object.assign({}, parsedRecipe), { imageUrl: thumbnailUrl || parsedRecipe.imageUrl || '', familyId: myFamilyId, source: 'tiktok' }), ((url === null || url === void 0 ? void 0 : url.trim()) ? { sourceUrl: url.trim() } : {})), { tags: ['TikTok'], createdAt: Date.now(), updatedAt: Date.now() });
+            const docRef = await admin.firestore().collection('recipes').add(finalRecipe);
+            return { id: docRef.id };
+        }
+        catch (error) {
+            console.error('TikTok Video Extraction Error:', error);
+            throw new functions.https.HttpsError('internal', 'Failed to extract recipe from video. Please try a shorter or clearer clip.');
+        }
+        finally {
+            // Always clean up temporary uploaded video to keep storage costs at zero
+            await bucket.file(normalizedPath).delete({ ignoreNotFound: true }).catch((err) => {
+                console.warn('Failed to delete temp TikTok video:', err);
+            });
+        }
+    }
+    // MODE B: TikTok link via official oEmbed + optional transcript adapter
+    try {
+        const oembed = await (0, tiktok_1.fetchTikTokOEmbed)(url.trim());
+        const transcript = await (0, tiktok_1.fetchOptionalTikTokTranscript)(oembed.canonicalUrl);
+        const parsed = await (0, ai_1.extractRecipeFromTikTokText)(oembed.title, transcript, oembed.authorName, oembed.thumbnailUrl);
+        const hasIngredients = Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0;
+        const hasInstructions = Array.isArray(parsed.instructions) && parsed.instructions.length > 0;
+        if (!parsed.hasCompleteRecipe || !hasIngredients || !hasInstructions) {
+            return {
+                needsVideo: true,
+                metadata: {
+                    title: oembed.title,
+                    authorName: oembed.authorName,
+                    thumbnailUrl: oembed.thumbnailUrl || '',
+                    canonicalUrl: oembed.canonicalUrl,
+                },
+            };
+        }
+        const { hasCompleteRecipe: _ignored } = parsed, recipeFields = __rest(parsed, ["hasCompleteRecipe"]);
+        void _ignored;
+        const finalRecipe = Object.assign(Object.assign({}, recipeFields), { imageUrl: oembed.thumbnailUrl || recipeFields.imageUrl || '', familyId: myFamilyId, source: 'tiktok', sourceUrl: oembed.canonicalUrl, tags: ['TikTok'], createdAt: Date.now(), updatedAt: Date.now() });
+        const docRef = await admin.firestore().collection('recipes').add(finalRecipe);
+        return { id: docRef.id };
+    }
+    catch (error) {
+        console.error('TikTok Link Import Error:', error);
+        const msg = error instanceof Error ? error.message : 'Failed to parse TikTok link.';
+        throw new functions.https.HttpsError('failed-precondition', msg);
     }
 });
 // ==========================================
