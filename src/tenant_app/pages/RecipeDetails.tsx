@@ -1,14 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { PageWrapper } from '../components/layout/PageWrapper';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useRecipe } from '../hooks';
 import { useTenantData } from '../../context/TenantDataContext';
 import { db, storage, functions } from '../services/firebase/config';
-import { doc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
+import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { ArrowLeft, EditPencil, Check, Plus, Xmark, CloudUpload, RefreshDouble, Printer, Trash, Clock, ShareAndroid } from 'iconoir-react';
 import { Badge, Input, Button } from '../components/common';
-import type { Ingredient, RecipeCategory, FamilyConnection } from '../types';
+import type { Ingredient, RecipeCategory } from '../types';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../../context/ThemeContext';
 import { httpsCallable } from 'firebase/functions';
@@ -29,7 +29,7 @@ export function RecipeDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { recipe, loading } = useRecipe(id || '');
-  const { familySettings } = useTenantData();
+  const { familySettings, connections: allConnections } = useTenantData();
 
   // 1. Local State
   const [isEditingHero, setIsEditingHero] = useState(false);
@@ -50,23 +50,13 @@ export function RecipeDetails() {
 
   // Sharing State
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [connections, setConnections] = useState<FamilyConnection[]>([]);
   const [sharingTo, setSharingTo] = useState<string | null>(null);
   const { familyId } = useTheme();
 
-  useEffect(() => {
-    if (!familyId || !isShareModalOpen) return;
-    
-    const qConn = query(
-      collection(db, 'familyConnections'),
-      where('fromFamilyId', '==', familyId),
-      where('status', '==', 'active')
-    );
-    const unsub = onSnapshot(qConn, (snap) => {
-      setConnections(snap.docs.map(d => ({ id: d.id, ...d.data() } as FamilyConnection)));
-    });
-    return () => unsub();
-  }, [familyId, isShareModalOpen]);
+  const connections = useMemo(
+    () => allConnections.filter((c) => c.fromFamilyId === familyId && c.status === 'active'),
+    [allConnections, familyId]
+  );
 
   const handleShare = async (targetFamilyId: string) => {
     if (!recipe || !id) return;

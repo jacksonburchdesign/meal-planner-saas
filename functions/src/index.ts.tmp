@@ -1,1 +1,0 @@
-import { generateWeeklyPlanWithAI } from "./ai-planner";

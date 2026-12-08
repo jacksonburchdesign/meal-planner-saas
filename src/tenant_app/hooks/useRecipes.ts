@@ -1,8 +1,5 @@
-import { useState, useEffect } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../services/firebase/config';
+import { useMemo } from 'react';
 import { useTenantData } from '../../context/TenantDataContext';
-import type { Recipe } from '../types';
 
 export function useRecipes() {
   const { recipes, recipesLoading } = useTenantData();
@@ -10,26 +7,12 @@ export function useRecipes() {
 }
 
 export function useRecipe(id: string | undefined) {
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [loading, setLoading] = useState(Boolean(id));
-  
-  useEffect(() => {
-    if (!id) {
-      return;
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
-    const unsubscribe = onSnapshot(doc(db, 'recipes', id), (docSnapshot) => {
-      if (docSnapshot.exists()) {
-        setRecipe({ id: docSnapshot.id, ...docSnapshot.data() } as Recipe);
-      } else {
-        setRecipe(null);
-      }
-      setLoading(false);
-    });
+  const { recipes, recipesLoading } = useTenantData();
 
-    return () => unsubscribe();
-  }, [id]);
+  const recipe = useMemo(
+    () => (id ? recipes.find((r) => r.id === id) ?? null : null),
+    [recipes, id]
+  );
 
-  return { recipe, loading };
+  return { recipe, loading: recipesLoading };
 }

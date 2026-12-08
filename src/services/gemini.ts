@@ -37,7 +37,7 @@ export async function generateWeeklyMealPlan(
     `;
 
     const response = await aiClient.models.generateContent({
-      model: 'gemini-1.5-pro',
+      model: 'gemini-3.8-flash',
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -92,7 +92,7 @@ export async function parseRawRecipeInput(rawInput: string): Promise<Partial<Rec
       `;
   
       const response = await aiClient.models.generateContent({
-        model: 'gemini-1.5-flash', // Faster model for basic parsing
+        model: 'gemini-3.6-flash', // Faster model for basic parsing
         contents: prompt,
         config: {
           responseMimeType: "application/json",

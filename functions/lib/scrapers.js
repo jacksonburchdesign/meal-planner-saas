@@ -37,17 +37,52 @@ exports.scrapeRecipeTextAndImage = scrapeRecipeTextAndImage;
 exports.extractPinterestBoardLinks = extractPinterestBoardLinks;
 const cheerio = __importStar(require("cheerio"));
 /**
+ * Validates that a user-supplied URL is a safe public HTTP(S) URL (mitigates SSRF).
+ */
+function assertSafePublicUrl(rawUrl) {
+    let parsed;
+    try {
+        parsed = new URL(rawUrl);
+    }
+    catch (_a) {
+        throw new Error('Invalid URL format.');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('Only http and https URLs are supported.');
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    const isPrivateOrLocal = hostname === 'localhost' ||
+        hostname === 'metadata.google.internal' ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.internal') ||
+        /^127\./.test(hostname) ||
+        /^10\./.test(hostname) ||
+        /^169\.254\./.test(hostname) ||
+        /^192\.168\./.test(hostname) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
+        hostname === '::1' ||
+        hostname === '0.0.0.0';
+    if (isPrivateOrLocal) {
+        throw new Error('URL host is not allowed.');
+    }
+    return parsed.toString();
+}
+/**
  * Strips HTML to basic text while isolating the OpenGraph Image.
  */
 async function scrapeRecipeTextAndImage(url) {
+    const safeUrl = assertSafePublicUrl(url);
     try {
-        const res = await fetch(url, {
+        const res = await fetch(safeUrl, {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
                 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
                 'Accept-Language': 'en-US,en;q=0.5',
             }
         });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
         const html = await res.text();
         const $ = cheerio.load(html);
         // Extract OpenGraph Image
@@ -67,8 +102,9 @@ async function scrapeRecipeTextAndImage(url) {
  */
 async function extractPinterestBoardLinks(boardUrl) {
     var _a, _b;
+    const safeUrl = assertSafePublicUrl(boardUrl);
     try {
-        const res = await fetch(boardUrl, {
+        const res = await fetch(safeUrl, {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
                 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',

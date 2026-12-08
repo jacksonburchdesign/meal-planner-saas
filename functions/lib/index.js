@@ -252,7 +252,7 @@ exports.processPinterestImport = (0, firestore_1.onDocumentCreated)({
     document: 'pinterestImports/{importId}',
     timeoutSeconds: 540
 }, async (event) => {
-    var _a, _b, _c;
+    var _a, _b;
     const snap = event.data;
     if (!snap)
         return null;
@@ -300,14 +300,15 @@ exports.processPinterestImport = (0, firestore_1.onDocumentCreated)({
             }
             catch (err) {
                 console.error(`Pinterest Sub-Import Error [${u.link}]:`, err);
-                urlQueue[i] = Object.assign(Object.assign({}, u), { status: 'error', errorMsg: (_b = err === null || err === void 0 ? void 0 : err.message) === null || _b === void 0 ? void 0 : _b.slice(0, 100) });
+                const message = err instanceof Error ? err.message : String(err);
+                urlQueue[i] = Object.assign(Object.assign({}, u), { status: 'error', errorMsg: message.slice(0, 100) });
             }
             // Realtime progress save after every single URL evaluates
             await importRef.update({ urls: urlQueue });
         }
         // 4. Mark Complete if not aborted
         const finalDoc = await importRef.get();
-        if (((_c = finalDoc.data()) === null || _c === void 0 ? void 0 : _c.status) !== 'cancelled') {
+        if (((_b = finalDoc.data()) === null || _b === void 0 ? void 0 : _b.status) !== 'cancelled') {
             await importRef.update({ status: 'done' });
         }
     }

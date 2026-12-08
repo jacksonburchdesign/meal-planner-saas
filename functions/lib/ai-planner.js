@@ -2,7 +2,35 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateWeeklyPlanWithAI = generateWeeklyPlanWithAI;
 const genai_1 = require("@google/genai");
-const getAI = () => new genai_1.GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MEAL_PLANNER_MODEL = process.env.GEMINI_PLANNER_MODEL || "gemini-3.8-flash";
+// Prefer Vertex AI ADC in Cloud Functions (global endpoint for Gemini 3.x);
+// allow GEMINI_API_KEY override for local development.
+const getAI = () => {
+    if (process.env.GEMINI_API_KEY) {
+        return new genai_1.GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    }
+    return new genai_1.GoogleGenAI({
+        vertexai: true,
+        project: process.env.GCLOUD_PROJECT || "meal-house-saas",
+        location: process.env.VERTEX_AI_LOCATION || "global",
+    });
+};
+const weeklyPlanSchema = {
+    type: genai_1.Type.ARRAY,
+    description: "Exactly 7 weekly meal selections, each with a main entrée recipeId and up to 3 sideIds.",
+    items: {
+        type: genai_1.Type.OBJECT,
+        properties: {
+            recipeId: { type: genai_1.Type.STRING, description: "ID of the selected entrée recipe." },
+            sideIds: {
+                type: genai_1.Type.ARRAY,
+                items: { type: genai_1.Type.STRING },
+                description: "0 to 3 complementary side recipe IDs.",
+            },
+        },
+        required: ["recipeId", "sideIds"],
+    },
+};
 async function generateWeeklyPlanWithAI(recipes, history, currentPlanRecipes, healthyTarget, indulgentTarget) {
     const prompt = `
 You are an expert meal planner AI.
@@ -33,11 +61,12 @@ Current Week Recipe IDs: ${JSON.stringify(currentPlanRecipes)}
   `;
     try {
         const response = await getAI().models.generateContent({
-            model: "gemini-2.5-pro",
+            model: MEAL_PLANNER_MODEL,
             contents: prompt,
             config: {
                 temperature: 0.7,
                 responseMimeType: "application/json",
+                responseSchema: weeklyPlanSchema,
             }
         });
         const text = response.text;

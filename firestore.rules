@@ -20,7 +20,10 @@ service cloud.firestore {
                     && request.resource.data.familyId == resource.data.familyId 
                     && request.resource.data.get('role', '') == resource.data.get('role', '');
       allow delete: if isAuthenticated() && (request.auth.uid == userId || resource.data.familyId == getUserFamilyId());
-      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow create: if isAuthenticated() && request.auth.uid == userId
+                    && request.resource.data.familyId is string
+                    && exists(/databases/$(database)/documents/families/$(request.resource.data.familyId))
+                    && request.auth.token.email.lower() in get(/databases/$(database)/documents/families/$(request.resource.data.familyId)).data.authorizedEmails;
     }
 
     // families collection

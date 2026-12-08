@@ -3,14 +3,20 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractRecipeFromText = extractRecipeFromText;
 exports.extractRecipeFromImages = extractRecipeFromImages;
 const genai_1 = require("@google/genai");
-// Initialize the API using Application Default Credentials through Vertex AI
-// We must explicitly declare the vertexai object so the SDK routes to aiplatform.googleapis.com
-// Otherwise, it incorrectly falls back to AI Studio which rejects service accounts.
-const getAI = () => new genai_1.GoogleGenAI({
-    vertexai: true,
-    project: process.env.GCLOUD_PROJECT || "meal-house-saas",
-    location: 'us-central1'
-});
+const RECIPE_EXTRACTION_MODEL = process.env.GEMINI_RECIPE_MODEL || 'gemini-3.6-flash';
+// Initialize the API using Application Default Credentials through Vertex AI.
+// Gemini 3.x models on Vertex AI are served via the 'global' endpoint (us-central1 returns 404).
+// If GEMINI_API_KEY is explicitly provided (e.g. local dev), use the Gemini Developer API.
+const getAI = () => {
+    if (process.env.GEMINI_API_KEY) {
+        return new genai_1.GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    }
+    return new genai_1.GoogleGenAI({
+        vertexai: true,
+        project: process.env.GCLOUD_PROJECT || 'meal-house-saas',
+        location: process.env.VERTEX_AI_LOCATION || 'global',
+    });
+};
 const JSON_SCHEMA = {
     type: "object",
     properties: {
@@ -44,7 +50,7 @@ async function extractRecipeFromText(text, ogImageUrl) {
         prompt += `\n\nNote: The source page has this hero image URL available: ${ogImageUrl}. You should prioritize using this for the imageUrl field if it looks like a valid food/recipe image.`;
     }
     const response = await getAI().models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: RECIPE_EXTRACTION_MODEL,
         contents: prompt,
         config: {
             responseMimeType: "application/json",
@@ -66,7 +72,7 @@ async function extractRecipeFromImages(images) {
     }));
     const prompt = `You are a culinary expert AI. Extract the recipe from these images. Look for the title, ingredients, and step-by-step instructions. Output strictly in JSON format matching the schema. If there is no specific recipe hero image, output a blank string or null.`;
     const response = await getAI().models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: RECIPE_EXTRACTION_MODEL,
         contents: [
             ...parts,
             prompt

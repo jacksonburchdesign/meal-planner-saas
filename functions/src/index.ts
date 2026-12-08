@@ -6,7 +6,7 @@ import cors from "cors";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { extractRecipeFromText, extractRecipeFromImages } from "./ai";
 import { scrapeRecipeTextAndImage, extractPinterestBoardLinks } from "./scrapers";
-import { generateWeeklyPlanWithAI } from "./ai-planner";
+import { generateWeeklyPlanWithAI, type RecipePayload } from "./ai-planner";
 
 // Initialize Firebase Admin
 admin.initializeApp();
@@ -299,7 +299,14 @@ export const processPinterestImport = onDocumentCreated(
        // Cap URL queue to avoid excessive billing limits and timeouts (150 recipes per queue)
        const limitedUrls = Array.from(uniqueCleanLinks).slice(0, 150);
 
-       const urlQueue = limitedUrls.map(link => ({ link, status: 'pending' }));
+       interface PinterestQueueItem {
+         link: string;
+         status: 'pending' | 'success' | 'error';
+         recipeId?: string;
+         errorMsg?: string;
+       }
+
+       const urlQueue: PinterestQueueItem[] = limitedUrls.map(link => ({ link, status: 'pending' }));
        await importRef.update({ status: 'processing', urls: urlQueue });
 
        // 3. Process URL Queue sequentially or batched to not overwhelm Gemini limits
@@ -330,10 +337,11 @@ export const processPinterestImport = onDocumentCreated(
              const docRef = await admin.firestore().collection('recipes').add(finalRecipe);
              
              // Update this specific array item to success
-             urlQueue[i] = { ...u, status: 'success', recipeId: docRef.id } as any;
-          } catch(err: any) {
+             urlQueue[i] = { ...u, status: 'success', recipeId: docRef.id };
+          } catch(err: unknown) {
              console.error(`Pinterest Sub-Import Error [${u.link}]:`, err);
-             urlQueue[i] = { ...u, status: 'error', errorMsg: err?.message?.slice(0, 100) } as any;
+             const message = err instanceof Error ? err.message : String(err);
+             urlQueue[i] = { ...u, status: 'error', errorMsg: message.slice(0, 100) };
           }
 
           // Realtime progress save after every single URL evaluates
@@ -402,7 +410,7 @@ export const generateWeeklyPlan = functions.https.onCall(async (request: functio
      }
   }
 
-  const selectedIds = await generateWeeklyPlanWithAI(allRecipes as any[], historyRecipeIds, currentPlanRecipeIds, healthyTarget, indulgentTarget);
+  const selectedIds = await generateWeeklyPlanWithAI(allRecipes as RecipePayload[], historyRecipeIds, currentPlanRecipeIds, healthyTarget, indulgentTarget);
 
   const newMeals = selectedIds.map((selection, index) => ({
     id: `meal_${Date.now()}_${index}`,

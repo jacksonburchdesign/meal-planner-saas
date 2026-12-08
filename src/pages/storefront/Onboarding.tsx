@@ -200,10 +200,15 @@ export default function Onboarding() {
         console.warn("Failed to generate custom icon png, falling back.", err);
       }
 
-      let finalEmails = [...authorizedEmails];
+      const finalEmails = [...authorizedEmails];
       const cleanInput = emailInput.trim().toLowerCase();
       if (cleanInput.includes('@') && !finalEmails.includes(cleanInput)) {
         finalEmails.push(cleanInput);
+      }
+      // Always authorize the account creator so they cannot lock themselves out
+      const creatorEmail = user.email?.trim().toLowerCase();
+      if (creatorEmail && !finalEmails.includes(creatorEmail)) {
+        finalEmails.push(creatorEmail);
       }
 
       // 3. Create the family profile (unpaid status for Stripe verification)
@@ -232,7 +237,7 @@ export default function Onboarding() {
       });
 
       // 5. Initialize Stripe Checkout
-      const STRIPE_PRICE_ID = 'price_1TNO4VJHX18tokZby4LeKs11';
+      const STRIPE_PRICE_ID = import.meta.env.VITE_STRIPE_PRICE_ID || 'price_1TNO4VJHX18tokZby4LeKs11';
 
       // Dynamically calculate return URLs based on execution environment (local loopback vs production)
       const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';

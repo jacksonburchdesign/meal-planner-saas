@@ -1,11 +1,8 @@
 import { db } from "../config/firebase";
 import { 
-  collection, 
   doc, 
-  setDoc, 
-  query, 
-  where, 
-  getDocs
+  getDoc,
+  setDoc,
 } from "firebase/firestore";
 
 /**
@@ -36,13 +33,13 @@ export interface Family {
  */
 export async function getFamilyBySubdomain(subdomain: string): Promise<Family | null> {
   try {
-    const q = query(collection(db, "families"), where("subdomain_slug", "==", subdomain));
-    const querySnapshot = await getDocs(q);
-    
-    if (!querySnapshot.empty) {
-      // Return the first match
-      const doc = querySnapshot.docs[0];
-      return { id: doc.id, ...doc.data() } as Family;
+    // Family document IDs match their subdomain slug (enforced during Onboarding).
+    // Using getDoc complies with firestore.rules (allow get: if true; allow list: if false).
+    const slug = subdomain.toLowerCase().trim();
+    const docSnap = await getDoc(doc(db, "families", slug));
+
+    if (docSnap.exists()) {
+      return { id: docSnap.id, ...docSnap.data() } as Family;
     }
     return null;
   } catch (error) {
@@ -103,7 +100,6 @@ export async function createUserRecord(uid: string, userData: Omit<AppUser, "uid
  */
 export async function getUserRecord(uid: string): Promise<AppUser | null> {
   try {
-    const { getDoc } = await import("firebase/firestore");
     const snap = await getDoc(doc(db, "users", uid));
     if (snap.exists()) {
       return { uid: snap.id, ...snap.data() } as AppUser;
