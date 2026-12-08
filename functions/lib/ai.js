@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractRecipeFromText = extractRecipeFromText;
 exports.extractRecipeFromImages = extractRecipeFromImages;
 const genai_1 = require("@google/genai");
-const RECIPE_EXTRACTION_MODEL = process.env.GEMINI_RECIPE_MODEL || 'gemini-3.6-flash';
+const RECIPE_EXTRACTION_MODEL = process.env.GEMINI_RECIPE_MODEL || 'gemini-3.8-flash';
 // Initialize the API using Application Default Credentials through Vertex AI.
 // Gemini 3.x models on Vertex AI are served via the 'global' endpoint (us-central1 returns 404).
 // If GEMINI_API_KEY is explicitly provided (e.g. local dev), use the Gemini Developer API.

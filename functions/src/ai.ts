@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 
-const RECIPE_EXTRACTION_MODEL = process.env.GEMINI_RECIPE_MODEL || 'gemini-3.6-flash';
+const RECIPE_EXTRACTION_MODEL = process.env.GEMINI_RECIPE_MODEL || 'gemini-3.8-flash';
 
 // Initialize the API using Application Default Credentials through Vertex AI.
 // Gemini 3.x models on Vertex AI are served via the 'global' endpoint (us-central1 returns 404).
