@@ -41,6 +41,8 @@ export function ImportPinterestBoard() {
     <>
       <button
         onClick={() => setIsOpen(true)}
+        title="Import Pinterest board"
+        aria-label="Import Pinterest board"
         className="w-10 h-10 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 transition-colors active:scale-95"
       >
         <Pinterest className="w-[22px] h-[22px] stroke-[2]" />

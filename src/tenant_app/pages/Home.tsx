@@ -4,7 +4,7 @@ import { useCurrentWeeklyMeals, useRecipes } from '../hooks';
 import { Button, NotificationBell } from '../components/common';
 import { Calendar, Refresh, Xmark, User, Plus, Search, Shuffle } from 'iconoir-react';
 import { httpsCallable } from 'firebase/functions';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { db, functions } from '../services/firebase/config';
@@ -23,6 +23,19 @@ export function Home() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { settings } = useFamilySettings();
   const { familyId } = useTheme();
+
+  useEffect(() => {
+    if (!addingSideTo && !swappingMeal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAddingSideTo(null);
+        setSwappingMeal(null);
+        setSwapSearch('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [addingSideTo, swappingMeal]);
 
   const findPlanById = (planId: string): WeeklyMealPlan | null => {
     if (currentPlan?.id === planId) return currentPlan;

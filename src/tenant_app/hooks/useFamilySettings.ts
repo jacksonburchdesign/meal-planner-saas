@@ -169,8 +169,16 @@ export function useFamilySettings() {
       if (updates.iconName !== undefined) dbUpdates['theme.iconName'] = updates.iconName;
       if (updates.demographics !== undefined) dbUpdates.demographics = updates.demographics;
       if (updates.mealPreferences !== undefined) dbUpdates.mealPreferences = updates.mealPreferences;
+      if (updates.authorizedEmails !== undefined) {
+        dbUpdates.authorizedEmails = Array.from(
+          new Set(updates.authorizedEmails.map(e => e.trim().toLowerCase()).filter(Boolean))
+        );
+      }
+      if (updates.customTags !== undefined) dbUpdates.customTags = updates.customTags;
       
-      await updateDoc(doc(db, 'families', familyId), dbUpdates);
+      if (Object.keys(dbUpdates).length > 0) {
+        await updateDoc(doc(db, 'families', familyId), dbUpdates);
+      }
     }
   };
 

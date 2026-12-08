@@ -52,6 +52,8 @@ export function ImportRecipeUrl() {
     <>
       <button
         onClick={() => setIsOpen(true)}
+        title="Import recipe from URL or text"
+        aria-label="Import recipe from URL or text"
         className="w-10 h-10 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 transition-colors active:scale-95"
       >
         <Link className="w-[22px] h-[22px] stroke-[2]" />

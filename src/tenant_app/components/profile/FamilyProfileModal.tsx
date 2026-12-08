@@ -110,7 +110,20 @@ export function FamilyProfileModal({ onClose }: { onClose: () => void }) {
     }
   };
 
+  // Close on Escape key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const removeEmail = (email: string) => {
+    if (localEmails.length <= 1) {
+      alert('At least one authorized email must remain so your family is not locked out.');
+      return;
+    }
     setLocalEmails(localEmails.filter(e => e !== email));
   };
 

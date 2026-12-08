@@ -1,7 +1,7 @@
 import { useRecipe } from '../../hooks';
 import { Card } from '../common';
 import type { PlannedMeal } from '../../types';
-import { Check, Hourglass, Plus, Clock } from 'iconoir-react';
+import { Check, Hourglass, Plus, Clock, Shuffle, Xmark } from 'iconoir-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
 import { useState } from 'react';
@@ -85,13 +85,15 @@ export function MealCard({ meal, dayNumber, onStatusChange, onAddSide, onSwap, t
       {/* Background Action Layer */}
       <div className="absolute inset-0 flex justify-between items-center px-8 z-0 font-bold text-[15px] tracking-wide">
         {/* Left Side (Revealed on Right Swipe) -> Swap */}
-        <motion.div style={{ opacity: swapOpacity }} className="text-amber-800 bg-amber-100 absolute inset-y-0 left-0 w-1/2 flex items-center pl-8 rounded-l-3xl">
+        <motion.div style={{ opacity: swapOpacity }} className="text-amber-800 bg-amber-100 absolute inset-y-0 left-0 w-1/2 flex items-center gap-2 pl-7 rounded-l-3xl">
+          <Shuffle className="w-5 h-5 stroke-[2.2]" />
           Swap
         </motion.div>
         
         {/* Right Side (Revealed on Left Swipe) -> Skip */}
-        <motion.div style={{ opacity: skipOpacity }} className="text-stone-600 bg-stone-200 absolute inset-y-0 right-0 w-1/2 flex items-center justify-end pr-8 rounded-r-3xl">
+        <motion.div style={{ opacity: skipOpacity }} className="text-stone-600 bg-stone-200 absolute inset-y-0 right-0 w-1/2 flex items-center justify-end gap-2 pr-7 rounded-r-3xl">
           Skip
+          <Xmark className="w-5 h-5 stroke-[2.2]" />
         </motion.div>
       </div>
 
@@ -122,6 +124,8 @@ export function MealCard({ meal, dayNumber, onStatusChange, onAddSide, onSwap, t
               }}
               style={{ width: '32px', height: '32px', minWidth: '32px', minHeight: '32px' }}
               className="absolute top-5 right-5 rounded-full z-20 border-2 border-stone-200 hover:border-stone-300 bg-white transition-all hover:scale-105 flex items-center justify-center shadow-sm"
+              aria-label="Mark meal as made"
+              title="Mark as made"
             >
             </button>
           )}
@@ -134,6 +138,8 @@ export function MealCard({ meal, dayNumber, onStatusChange, onAddSide, onSwap, t
               }}
               style={{ backgroundColor: tenantAccentColor, width: '32px', height: '32px', minWidth: '32px', minHeight: '32px' }}
               className="absolute top-5 right-5 rounded-full flex items-center justify-center shadow-md transition-all z-20 hover:scale-105"
+              aria-label="Undo made status"
+              title="Undo made status"
             >
               <Check className="w-5 h-5 text-white stroke-[3]" />
             </button>

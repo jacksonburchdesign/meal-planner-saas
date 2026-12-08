@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { db, storage } from '../../services/firebase/config';
 import { collection, addDoc } from 'firebase/firestore';
@@ -47,6 +47,18 @@ export function ManualRecipeInput() {
   const [isHealthy, setIsHealthy] = useState(true);
   const [imageUrl, setImageUrl] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
+
+  const revokeObjectUrl = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => revokeObjectUrl();
+  }, []);
   const [ingredients, setIngredients] = useState<string[]>(['']);
   const [instructions, setInstructions] = useState<string[]>(['']);
   const [saving, setSaving] = useState(false);
@@ -123,6 +135,7 @@ export function ManualRecipeInput() {
       setIsOpen(false);
       
       // Cleanup state for future Opens
+      revokeObjectUrl();
       setTitle('');
       setCategory('entrées');
       setIsHealthy(true);
@@ -144,6 +157,8 @@ export function ManualRecipeInput() {
     <>
       <button
         onClick={() => setIsOpen(true)}
+        title="Add recipe manually"
+        aria-label="Add recipe manually"
         className="w-10 h-10 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 transition-colors active:scale-95"
       >
         <EditPencil className="w-[22px] h-[22px] stroke-[2]" />
@@ -222,8 +237,11 @@ export function ManualRecipeInput() {
                           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                           onChange={(e) => {
                             if (e.target.files && e.target.files[0]) {
+                              revokeObjectUrl();
+                              const nextUrl = URL.createObjectURL(e.target.files[0]);
+                              objectUrlRef.current = nextUrl;
                               setImageFile(e.target.files[0]);
-                              setImageUrl(URL.createObjectURL(e.target.files[0]));
+                              setImageUrl(nextUrl);
                             }
                           }}
                         />
@@ -248,6 +266,7 @@ export function ManualRecipeInput() {
                             type="button"
                             disabled={saving}
                             onClick={() => {
+                              revokeObjectUrl();
                               setImageFile(null);
                               setImageUrl('');
                             }}

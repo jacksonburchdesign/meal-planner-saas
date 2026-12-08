@@ -4,7 +4,7 @@ import { collection, query, where, onSnapshot, orderBy, limit, doc, or } from 'f
 import { db } from '../tenant_app/services/firebase/config';
 import { useTheme } from './ThemeContext';
 import { useAuth } from '../tenant_app/contexts/AuthContext';
-import type { Recipe, WeeklyMealPlan, AppNotification, FamilyConnection, SharedRecipeItem, FamilyDocument } from '../tenant_app/types';
+import type { Recipe, WeeklyMealPlan, AppNotification, FamilyConnection, SharedRecipeItem, FamilyDocument, MealHistoryLog } from '../tenant_app/types';
 
 interface TenantDataState {
   recipes: Recipe[];
@@ -14,6 +14,9 @@ interface TenantDataState {
   nextPlan: WeeklyMealPlan | null;
   weeklyMealsLoading: boolean;
   
+  mealHistory: MealHistoryLog[];
+  mealHistoryLoading: boolean;
+
   notifications: AppNotification[];
   notificationsLoading: boolean;
 
@@ -39,6 +42,9 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
   const [currentPlan, setCurrentPlan] = useState<WeeklyMealPlan | null>(null);
   const [nextPlan, setNextPlan] = useState<WeeklyMealPlan | null>(null);
   const [weeklyMealsLoading, setWeeklyMealsLoading] = useState(true);
+
+  const [mealHistory, setMealHistory] = useState<MealHistoryLog[]>([]);
+  const [mealHistoryLoading, setMealHistoryLoading] = useState(true);
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(true);
@@ -149,6 +155,16 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
       (error) => { console.error("Error fetching shared inbox:", error); }
     );
 
+    // 7. Meal History (most recent 30 entries)
+    const historyUnsub = onSnapshot(
+      query(collection(db, 'mealHistory'), where('familyId', '==', familyId), orderBy('date', 'desc'), limit(30)),
+      (snapshot) => {
+        setMealHistory(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as MealHistoryLog)));
+        setMealHistoryLoading(false);
+      },
+      (error) => { console.error("Error fetching meal history:", error); setMealHistoryLoading(false); }
+    );
+
     return () => {
       recipesUnsub();
       mealsUnsub();
@@ -156,6 +172,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
       settingsUnsub();
       connectionsUnsub();
       sharedInboxUnsub();
+      historyUnsub();
     };
   }, [familyId, effectiveIsProvisioned]);
 
@@ -163,6 +180,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
     <TenantDataContext.Provider value={{
       recipes, recipesLoading: Boolean(familyId) && recipesLoading,
       currentPlan, nextPlan, weeklyMealsLoading: Boolean(familyId) && weeklyMealsLoading,
+      mealHistory, mealHistoryLoading: Boolean(familyId) && mealHistoryLoading,
       notifications, notificationsLoading: Boolean(familyId) && notificationsLoading,
       connections, sharedRecipesInbox, connectionsLoading: Boolean(familyId) && connectionsLoading,
       familySettings, familySettingsLoading: Boolean(familyId) && familySettingsLoading

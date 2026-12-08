@@ -16,8 +16,15 @@ export function NotificationBell() {
         setIsOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleNotificationClick = (notification: AppNotification) => {
@@ -35,6 +42,8 @@ export function NotificationBell() {
         onClick={() => setIsOpen(!isOpen)}
         className="relative flex items-center text-stone-600 hover:text-stone-900 transition-colors p-2 rounded-full hover:bg-stone-100"
         title="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+        aria-expanded={isOpen}
       >
         <Bell className="w-6 h-6 stroke-[1.5]" />
         {unreadCount > 0 && (

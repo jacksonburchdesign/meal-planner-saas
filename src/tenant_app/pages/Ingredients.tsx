@@ -17,6 +17,41 @@ const getCategory = (name: string): string => {
   return 'Other';
 };
 
+const parseAmount = (raw: number | string | undefined): number => {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : 1;
+  if (!raw) return 1;
+  const cleaned = raw.trim().replace(/[½]/g, '1/2').replace(/[¼]/g, '1/4').replace(/[¾]/g, '3/4').replace(/[⅓]/g, '1/3').replace(/[⅔]/g, '2/3');
+  if (!cleaned) return 1;
+
+  // Mixed fraction e.g. "1 1/2"
+  const mixedMatch = cleaned.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if (mixedMatch) {
+    const denom = Number(mixedMatch[3]);
+    return denom ? Number(mixedMatch[1]) + Number(mixedMatch[2]) / denom : 1;
+  }
+
+  // Simple fraction e.g. "1/2"
+  const fracMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (fracMatch) {
+    const denom = Number(fracMatch[2]);
+    return denom ? Number(fracMatch[1]) / denom : 1;
+  }
+
+  // Range e.g. "2-3" -> take upper/average
+  const rangeMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/);
+  if (rangeMatch) {
+    return (Number(rangeMatch[1]) + Number(rangeMatch[2])) / 2;
+  }
+
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) && num > 0 ? num : 1;
+};
+
+const formatAmount = (amount: number): string => {
+  const rounded = Math.round(amount * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded}` : `${rounded}`;
+};
+
 export function Ingredients() {
   const { currentPlan, nextPlan, loading: loadingPlan } = useCurrentWeeklyMeals();
   const { recipes, loading: loadingRecipes } = useRecipes();
@@ -26,11 +61,14 @@ export function Ingredients() {
   const buildShoppingList = useCallback((plan: WeeklyMealPlan | null) => {
     if (!plan || recipes.length === 0) return [];
     
-    // Get all recipeIds and sideIds from active meals
+    // Get all recipeIds and sideIds from active meals (preserving duplicates if a side is used twice)
     const activeMeals = plan.meals.filter((m: PlannedMeal) => m.status === 'Pending' || m.status === 'Made');
     const allRecipeIds = activeMeals.flatMap((m: PlannedMeal) => [m.recipeId, ...(m.sideIds || [])]);
       
-    const activeRecipes = recipes.filter(r => allRecipeIds.includes(r.id!));
+    const recipeById = new Map(recipes.map(r => [r.id, r]));
+    const activeRecipes = allRecipeIds
+      .map(id => recipeById.get(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
     
     const aggregated: Record<string, { 
       name: string; 
@@ -42,7 +80,7 @@ export function Ingredients() {
       recipe.ingredients?.forEach((ing: Ingredient) => {
         const lowerName = (ing.name || 'Unnamed Ingredient').toLowerCase().trim();
         const rawUnit = (ing.unit || '').trim().toLowerCase();
-        const amount = Number(ing.amount) || 1;
+        const amount = parseAmount(ing.amount);
         
         let unitKey = rawUnit;
         const nonPlurals = ['glass', 'mass', 'grass', 'lbs', 'oz', 'ozs', 'fluid ounces', 'fluid ounce', 'fl oz', 'fl ozs', 'tbsp', 'tsp', 'g', 'kg', 'mg', 'ml', 'l'];
@@ -76,7 +114,8 @@ export function Ingredients() {
 
     return Object.values(aggregated).map((data) => {
       const amountsStr = Object.values(data.amountsByUnit).map(u => {
-        if (!u.displayUnit) return `${u.amount}`;
+        const formattedAmt = formatAmount(u.amount);
+        if (!u.displayUnit) return formattedAmt;
         let finalUnit = u.displayUnit;
         if (u.amount > 1) {
            if (finalUnit.endsWith('ch') || finalUnit.endsWith('sh') || finalUnit.endsWith('o') || finalUnit.endsWith('x')) {
@@ -85,7 +124,7 @@ export function Ingredients() {
              finalUnit += 's';
            }
         }
-        return `${u.amount} ${finalUnit}`;
+        return `${formattedAmt} ${finalUnit}`;
       }).join(' + ');
 
       return {

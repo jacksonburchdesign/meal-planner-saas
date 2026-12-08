@@ -96,6 +96,7 @@ export function SnapRecipeCamera() {
         <button 
           onClick={() => fileInputRef.current?.click()} 
           title="Upload or Snap Recipe Photos"
+          aria-label="Upload or snap recipe photos"
           className="w-10 h-10 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 transition-colors active:scale-95"
         >
           <Camera className="w-[22px] h-[22px] stroke-[2]" />

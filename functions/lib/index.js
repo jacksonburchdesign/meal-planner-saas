@@ -56,6 +56,26 @@ const stripe = new stripe_1.default(stripeSec, {
 });
 const app = (0, express_1.default)();
 app.use((0, cors_1.default)({ origin: true }));
+/**
+ * Validates Stripe redirect URLs (successUrl, cancelUrl, returnUrl) to prevent open redirects.
+ */
+function assertAllowedRedirectUrl(rawUrl) {
+    let parsed;
+    try {
+        parsed = new URL(rawUrl);
+    }
+    catch (_a) {
+        throw new functions.https.HttpsError('invalid-argument', 'Invalid redirect URL.');
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isLocal = (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1');
+    const isProd = parsed.protocol === 'https:' &&
+        (host === 'mealhouse.app' || host.endsWith('.mealhouse.app') || host.endsWith('.vercel.app'));
+    if (!isLocal && !isProd) {
+        throw new functions.https.HttpsError('invalid-argument', 'Redirect URL domain is not allowed.');
+    }
+}
 // ==========================================
 // CREATE CHECKOUT SESSION
 // ==========================================
@@ -67,6 +87,8 @@ exports.createCheckoutSession = functions.https.onCall(async (request) => {
     if (!priceId || !familyId || !successUrl || !cancelUrl) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing required parameters: priceId, familyId, successUrl, cancelUrl');
     }
+    assertAllowedRedirectUrl(successUrl);
+    assertAllowedRedirectUrl(cancelUrl);
     // Validate the user has access to this familyId
     const userDoc = await admin.firestore().collection('users').doc(request.auth.uid).get();
     const userData = userDoc.data();
@@ -109,6 +131,7 @@ exports.createCustomerPortalSession = functions.https.onCall(async (request) => 
     if (!familyId || !returnUrl) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing required parameters: familyId, returnUrl');
     }
+    assertAllowedRedirectUrl(returnUrl);
     // Validate the user has access to this familyId
     const userDoc = await admin.firestore().collection('users').doc(request.auth.uid).get();
     const userData = userDoc.data();
@@ -537,6 +560,16 @@ exports.shareRecipe = functions.https.onCall(async (request) => {
     const fromFamilyId = (_a = senderDoc.data()) === null || _a === void 0 ? void 0 : _a.familyId;
     if (recipeData.familyId !== fromFamilyId) {
         throw new functions.https.HttpsError('permission-denied', 'You do not have permission to share this recipe.');
+    }
+    // Verify an active connection exists between the two families before allowing sharing
+    const activeConnSnap = await admin.firestore().collection('familyConnections')
+        .where('fromFamilyId', '==', fromFamilyId)
+        .where('toFamilyId', '==', targetFamilyId)
+        .where('status', '==', 'active')
+        .limit(1)
+        .get();
+    if (activeConnSnap.empty) {
+        throw new functions.https.HttpsError('permission-denied', 'You can only share recipes with connected families.');
     }
     const fromFamilyDoc = await admin.firestore().collection('families').doc(fromFamilyId).get();
     const fromFamilyName = ((_b = fromFamilyDoc.data()) === null || _b === void 0 ? void 0 : _b.familyName) || 'Someone';
