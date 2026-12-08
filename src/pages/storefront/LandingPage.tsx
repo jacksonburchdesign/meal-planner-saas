@@ -56,13 +56,16 @@ function CtaButton({ onClick }: { onClick: () => void }) {
 // ─── Landing Page ──────────────────────────────────────────────────────────────
 export default function LandingPage() {
   const navigate = useNavigate();
+  const [showProductHuntBadge] = useState(
+    () => Date.now() < new Date('2026-04-29T00:01:00').getTime()
+  );
 
   return (
     <div className="landing-page-content flex flex-col lg:flex-row items-center justify-between w-full gap-10 lg:gap-6">
       
       {/* ── LEFT: Headline + sub + CTA ── */}
       <div className="flex flex-col justify-center gap-5 flex-1 w-full">
-        {Date.now() < new Date('2026-04-29T00:01:00').getTime() && (
+        {showProductHuntBadge && (
           <a href="https://www.producthunt.com/products/mealhouse?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-mealhouse" target="_blank" rel="noopener noreferrer" className="self-start">
             <img alt="MealHouse - Your family's custom AI meal planner & smart recipe vault. | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1133847&theme=dark&t=1777335866863" />
           </a>

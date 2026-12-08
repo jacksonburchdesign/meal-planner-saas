@@ -105,20 +105,20 @@ export function Ingredients() {
   const activeShoppingList = activeTab === 'current' ? shoppingListCurrent : shoppingListNext;
   const activePlan = activeTab === 'current' ? currentPlan : nextPlan;
 
-  const checkedKeys = activePlan?.shoppingList?.checkedKeys || [];
   const checkedItems = useMemo(() => {
+    const keys = activePlan?.shoppingList?.checkedKeys || [];
     const map: Record<string, boolean> = {};
-    checkedKeys.forEach(k => map[k] = true);
+    keys.forEach(k => map[k] = true);
     return map;
-  }, [checkedKeys]);
+  }, [activePlan?.shoppingList?.checkedKeys]);
 
   const clearedKeys = useMemo(() => new Set(activePlan?.shoppingList?.clearedKeys || []), [activePlan?.shoppingList?.clearedKeys]);
-  const customItems = activePlan?.shoppingList?.customItems || [];
 
   const mergedShoppingList = useMemo(() => {
-    const combined = [...activeShoppingList, ...customItems];
+    const items = activePlan?.shoppingList?.customItems || [];
+    const combined = [...activeShoppingList, ...items];
     return combined.filter(item => !clearedKeys.has(item.key));
-  }, [activeShoppingList, customItems, clearedKeys]);
+  }, [activeShoppingList, activePlan?.shoppingList?.customItems, clearedKeys]);
 
   const groupedList = useMemo(() => {
     const grouped = mergedShoppingList.reduce((acc, item) => {

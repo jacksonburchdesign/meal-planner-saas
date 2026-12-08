@@ -3,7 +3,7 @@ import { Card } from '../common';
 import type { PlannedMeal } from '../../types';
 import { Check, Hourglass, Plus, Clock } from 'iconoir-react';
 import { useNavigate } from 'react-router-dom';
-import { motion, useMotionValue, useTransform } from 'framer-motion';
+import { motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
 import { useState } from 'react';
 
 function MiniSideRecipeCard({ sideId }: { sideId: string }) {
@@ -55,8 +55,7 @@ export function MealCard({ meal, dayNumber, onStatusChange, onAddSide, onSwap, t
   const skipOpacity = useTransform(x, [-80, -40, 0], [1, 1, 0]);
   const swapOpacity = useTransform(x, [0, 40, 80], [0, 1, 1]);
 
-  const handleDragEnd = (_: any, info: any) => {
-    setIsDragging(false);
+  const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     const offset = info.offset.x;
     
     if (offset < -60) {
@@ -64,6 +63,9 @@ export function MealCard({ meal, dayNumber, onStatusChange, onAddSide, onSwap, t
     } else if (offset > 60 && onSwap) {
       onSwap(meal.id);
     }
+
+    // Brief timeout prevents the release click event from navigating to RecipeDetails
+    setTimeout(() => setIsDragging(false), 120);
   };
 
   if (loading) {

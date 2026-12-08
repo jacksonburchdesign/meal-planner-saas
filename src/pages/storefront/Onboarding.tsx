@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
+import type { MockupState } from '../../layouts/StorefrontLayout';
 import { generatePngLogoUrl } from '../../tenant_app/utils/logoUtils';
 import { createFamilyProfile, createUserRecord } from '../../services/firestore';
 import { auth, db } from '../../config/firebase';
@@ -66,7 +67,7 @@ export default function Onboarding() {
   const [checkingSlug, setCheckingSlug] = useState(false);
 
   // Connect to Layout Phone Mockup
-  const { setMockupState } = useOutletContext<{ setMockupState: any }>();
+  const { setMockupState } = useOutletContext<{ setMockupState?: Dispatch<SetStateAction<MockupState>> }>();
   
   const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

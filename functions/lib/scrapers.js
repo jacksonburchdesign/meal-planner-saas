@@ -33,6 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.ScrapeError = void 0;
 exports.scrapeRecipeTextAndImage = scrapeRecipeTextAndImage;
 exports.extractPinterestBoardLinks = extractPinterestBoardLinks;
 const cheerio = __importStar(require("cheerio"));
@@ -67,34 +68,59 @@ function assertSafePublicUrl(rawUrl) {
     }
     return parsed.toString();
 }
+class ScrapeError extends Error {
+    constructor(message, status) {
+        super(message);
+        this.name = 'ScrapeError';
+        this.status = status;
+    }
+}
+exports.ScrapeError = ScrapeError;
 /**
- * Strips HTML to basic text while isolating the OpenGraph Image.
+ * Strips HTML to basic text while isolating structured Recipe JSON-LD and the OpenGraph Image.
  */
 async function scrapeRecipeTextAndImage(url) {
     const safeUrl = assertSafePublicUrl(url);
     try {
         const res = await fetch(safeUrl, {
+            redirect: 'follow',
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Upgrade-Insecure-Requests': '1',
             }
         });
         if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+            throw new ScrapeError(`HTTP ${res.status}`, res.status);
         }
         const html = await res.text();
         const $ = cheerio.load(html);
         // Extract OpenGraph Image
         const ogImage = $('meta[property="og:image"]').attr('content');
+        // Extract Recipe JSON-LD structured data if present (most food blogs embed clean Schema.org Recipe JSON-LD)
+        const jsonLdBlocks = [];
+        $('script[type="application/ld+json"]').each((_i, el) => {
+            var _a;
+            const content = (_a = $(el).html()) === null || _a === void 0 ? void 0 : _a.trim();
+            if (content && content.toLowerCase().includes('recipe')) {
+                jsonLdBlocks.push(content);
+            }
+        });
         // Remove noisy text elements
         $('script, style, nav, footer, header, aside, .ad, .ads, .sidebar, iframe, noscript').remove();
         const cleanText = $('body').text().replace(/\s+/g, ' ').trim();
-        return { text: cleanText, imageUrl: ogImage };
+        const combinedText = jsonLdBlocks.length > 0
+            ? `STRUCTURED RECIPE JSON-LD:\n${jsonLdBlocks.join('\n')}\n\nPAGE TEXT:\n${cleanText}`
+            : cleanText;
+        return { text: combinedText, imageUrl: ogImage };
     }
     catch (error) {
         console.error(`Error scraping ${url}:`, error);
-        throw new Error('Failed to scrape the provided URL.');
+        if (error instanceof ScrapeError) {
+            throw error;
+        }
+        throw new ScrapeError('Failed to scrape the provided URL.');
     }
 }
 /**
@@ -126,7 +152,7 @@ async function extractPinterestBoardLinks(boardUrl) {
                 }
             }
         }
-        catch (e) {
+        catch (_c) {
             console.warn("Failed to parse __PWS_INITIAL_PROPS__, falling back to regex.");
         }
         // 2. Fallback regex if JSON parsing fails (handles JSON escaped slashes and quotes)

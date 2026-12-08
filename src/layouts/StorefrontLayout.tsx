@@ -92,7 +92,17 @@ export interface MockupState {
   logoLetters?: string;
 }
 
-function DynamicLogoPreview({ primaryColor, IconComp, logoType, logoLetters }: { primaryColor: string, IconComp: any, logoType?: 'icon'|'letters', logoLetters?: string }) {
+function DynamicLogoPreview({
+  primaryColor,
+  IconComp,
+  logoType,
+  logoLetters,
+}: {
+  primaryColor: string;
+  IconComp: React.ComponentType<{ width?: string | number; height?: string | number; fill?: string; strokeWidth?: number; color?: string; style?: React.CSSProperties; className?: string }>;
+  logoType?: 'icon' | 'letters';
+  logoLetters?: string;
+}) {
   const [svgStr, setSvgStr] = useState<string>('');
   
   useEffect(() => {
@@ -570,12 +580,8 @@ export default function StorefrontLayout() {
     return () => window.removeEventListener('resize', fn);
   }, []);
 
-  useEffect(() => {
-    if (isOnboarding) {
-      setIsPhoneExpanded(false);
-      setIsPhoneHovered(false);
-    }
-  }, [isOnboarding]);
+  const effectivePhoneHovered = !isOnboarding && isPhoneHovered;
+  const effectivePhoneExpanded = !isOnboarding && isPhoneExpanded;
 
   const [mockupState, setMockupState] = useState<MockupState>({
     familyName: '',
@@ -657,15 +663,15 @@ export default function StorefrontLayout() {
              onHoverEnd={() => !isMobile && !isOnboarding && setIsPhoneHovered(false)}
              onClick={() => !isMobile && !isOnboarding && setIsPhoneExpanded(!isPhoneExpanded)}
              animate={{ 
-               scale: isMobile ? 1 : (isOnboarding ? 1 : (isPhoneExpanded ? 1.15 : 1.05)),
-               x: isMobile ? 0 : (isOnboarding ? '0%' : (isPhoneExpanded ? '20%' : '-30%')),
+               scale: isMobile ? 1 : (isOnboarding ? 1 : (effectivePhoneExpanded ? 1.15 : 1.05)),
+               x: isMobile ? 0 : (isOnboarding ? '0%' : (effectivePhoneExpanded ? '20%' : '-30%')),
                y: 0
              }}
              transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
              style={{ 
                height: 'min(500px, calc(100dvh - 160px))', 
                aspectRatio: '9 / 17',
-               zIndex: isPhoneExpanded ? 30 : 10,
+               zIndex: effectivePhoneExpanded ? 30 : 10,
              }}
           >
              {/* Glow Effect behind the phone */}
@@ -673,8 +679,8 @@ export default function StorefrontLayout() {
                <motion.div
                  className="absolute inset-[-4px] rounded-[36px] pointer-events-none z-[-1]"
                  animate={{
-                   opacity: isPhoneExpanded ? 0 : 1,
-                   boxShadow: isPhoneHovered 
+                   opacity: effectivePhoneExpanded ? 0 : 1,
+                   boxShadow: effectivePhoneHovered 
                      ? '0 0 60px hsla(150, 50%, 22%, 0.65)'
                      : [
                          '0 0 20px hsla(150, 50%, 22%, 0.2)',
@@ -687,7 +693,7 @@ export default function StorefrontLayout() {
                          '0 0 20px hsla(150, 50%, 22%, 0.2)',
                        ]
                  }}
-                 transition={isPhoneHovered ? { duration: 0.3 } : {
+                 transition={effectivePhoneHovered ? { duration: 0.3 } : {
                    duration: 8,
                    times: [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1],
                    repeat: Infinity,

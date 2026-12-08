@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useMemo } from 'react';
+import { useMemo, lazy, Suspense } from 'react';
 
 // Storefront components
 import LandingPage from './pages/storefront/LandingPage';
@@ -9,8 +9,8 @@ import PrivacyPolicy from './pages/storefront/PrivacyPolicy';
 import TermsOfService from './pages/storefront/TermsOfService';
 import StorefrontLayout from './layouts/StorefrontLayout';
 
-// Tenant components
-import TenantApp from './tenant_app/App';
+// Tenant components (lazy-loaded so the storefront doesn't download the tenant bundle)
+const TenantApp = lazy(() => import('./tenant_app/App'));
 
 // Providers
 import { ThemeProvider } from './context/ThemeContext';
@@ -68,7 +68,9 @@ function App() {
   // Render Premium Tenant PWA
   return (
     <ThemeProvider subdomain={subdomain}>
-      <TenantApp />
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500 text-sm font-semibold">Loading app...</div>}>
+        <TenantApp />
+      </Suspense>
     </ThemeProvider>
   );
 }

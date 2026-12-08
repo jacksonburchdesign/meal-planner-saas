@@ -10,7 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@google/genai": "^1.49.0",
     "@heroicons/react": "^2.2.0",
     "clsx": "^2.1.1",
     "firebase": "^12.12.0",

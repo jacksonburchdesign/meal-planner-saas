@@ -18,19 +18,14 @@ export default defineConfig({
         theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
-        // TODO: Add real PWA icons into the /public directory and uncomment this block.
-        // icons: [
-        //   {
-        //     src: '/pwa-192x192.png',
-        //     sizes: '192x192',
-        //     type: 'image/png'
-        //   },
-        //   {
-        //     src: '/pwa-512x512.png',
-        //     sizes: '512x512',
-        //     type: 'image/png'
-        //   }
-        // ]
+        icons: [
+          {
+            src: '/favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
       }
     })
   ],

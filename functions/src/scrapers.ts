@@ -36,21 +36,32 @@ function assertSafePublicUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
+export class ScrapeError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'ScrapeError';
+    this.status = status;
+  }
+}
+
 /**
- * Strips HTML to basic text while isolating the OpenGraph Image.
+ * Strips HTML to basic text while isolating structured Recipe JSON-LD and the OpenGraph Image.
  */
 export async function scrapeRecipeTextAndImage(url: string): Promise<{ text: string, imageUrl?: string }> {
   const safeUrl = assertSafePublicUrl(url);
   try {
     const res = await fetch(safeUrl, {
+      redirect: 'follow',
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.5',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Upgrade-Insecure-Requests': '1',
       }
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      throw new ScrapeError(`HTTP ${res.status}`, res.status);
     }
     const html = await res.text();
     const $ = cheerio.load(html);
@@ -58,14 +69,30 @@ export async function scrapeRecipeTextAndImage(url: string): Promise<{ text: str
     // Extract OpenGraph Image
     const ogImage = $('meta[property="og:image"]').attr('content');
 
+    // Extract Recipe JSON-LD structured data if present (most food blogs embed clean Schema.org Recipe JSON-LD)
+    const jsonLdBlocks: string[] = [];
+    $('script[type="application/ld+json"]').each((_i, el) => {
+      const content = $(el).html()?.trim();
+      if (content && content.toLowerCase().includes('recipe')) {
+        jsonLdBlocks.push(content);
+      }
+    });
+
     // Remove noisy text elements
     $('script, style, nav, footer, header, aside, .ad, .ads, .sidebar, iframe, noscript').remove();
     const cleanText = $('body').text().replace(/\s+/g, ' ').trim();
 
-    return { text: cleanText, imageUrl: ogImage };
+    const combinedText = jsonLdBlocks.length > 0
+      ? `STRUCTURED RECIPE JSON-LD:\n${jsonLdBlocks.join('\n')}\n\nPAGE TEXT:\n${cleanText}`
+      : cleanText;
+
+    return { text: combinedText, imageUrl: ogImage };
   } catch (error) {
     console.error(`Error scraping ${url}:`, error);
-    throw new Error('Failed to scrape the provided URL.');
+    if (error instanceof ScrapeError) {
+      throw error;
+    }
+    throw new ScrapeError('Failed to scrape the provided URL.');
   }
 }
 
@@ -97,7 +124,7 @@ export async function extractPinterestBoardLinks(boardUrl: string): Promise<stri
           }
         }
       }
-    } catch (e) {
+    } catch {
       console.warn("Failed to parse __PWS_INITIAL_PROPS__, falling back to regex.");
     }
 

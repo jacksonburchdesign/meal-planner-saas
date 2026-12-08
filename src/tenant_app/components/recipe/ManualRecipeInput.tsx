@@ -212,7 +212,7 @@ export function ManualRecipeInput() {
 
                 <div>
                   <label className="block text-[13px] font-bold tracking-wide text-zinc-500 uppercase mb-2">Recipe Photo (Optional)</label>
-                  {!imageFile && !imageUrl ? (
+                  {!(imageFile || /^https?:\/\/.+/.test(imageUrl.trim())) ? (
                     <div className="space-y-3">
                       <div className="relative w-full h-[120px] rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50/50 hover:bg-zinc-50 transition-colors flex flex-col items-center justify-center cursor-pointer overflow-hidden">
                         <input 
@@ -240,20 +240,33 @@ export function ManualRecipeInput() {
                       />
                     </div>
                   ) : (
-                    <div className="relative w-full h-[120px] rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 group">
-                      <img src={imageUrl} alt="Recipe Preview" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <button 
-                          disabled={saving}
-                          onClick={() => {
-                            setImageFile(null);
-                            setImageUrl('');
-                          }}
-                          className="bg-danger-500 text-white p-2 rounded-full hover:bg-danger-600 transition-colors"
-                        >
-                          <Xmark className="w-5 h-5 stroke-[2.5]" />
-                        </button>
+                    <div className="space-y-2">
+                      <div className="relative w-full h-[120px] rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 group">
+                        <img src={imageUrl} alt="Recipe Preview" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <button 
+                            type="button"
+                            disabled={saving}
+                            onClick={() => {
+                              setImageFile(null);
+                              setImageUrl('');
+                            }}
+                            className="bg-danger-500 text-white p-2 rounded-full hover:bg-danger-600 transition-colors"
+                          >
+                            <Xmark className="w-5 h-5 stroke-[2.5]" />
+                          </button>
+                        </div>
                       </div>
+                      {!imageFile && (
+                        <Input 
+                          type="url" 
+                          placeholder="Image URL..." 
+                          value={imageUrl} 
+                          onChange={(e) => setImageUrl(e.target.value)} 
+                          disabled={saving} 
+                          className="!py-2 !text-[14px]"
+                        />
+                      )}
                     </div>
                   )}
                 </div>

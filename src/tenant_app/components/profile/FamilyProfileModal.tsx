@@ -158,7 +158,8 @@ export function FamilyProfileModal({ onClose }: { onClose: () => void }) {
         const iconCompObj = ICONS_LIST.find(i => i.name === settings.iconName);
         if (iconCompObj) {
            const IconComp = iconCompObj.icon;
-           newIconUrl = await generatePngLogoUrl(familyId, <IconComp width="100%" height="100%" fill={localColor} strokeWidth={(iconCompObj as any).isIconoir ? 2.5 : undefined} />, localColor);
+           const isIconoir = 'isIconoir' in iconCompObj && Boolean(iconCompObj.isIconoir);
+           newIconUrl = await generatePngLogoUrl(familyId, <IconComp width="100%" height="100%" fill={localColor} strokeWidth={isIconoir ? 2.5 : undefined} />, localColor);
            await updateSettings({ iconUrl: newIconUrl });
            setShowPwaNotice(true);
         }
@@ -400,7 +401,7 @@ export function FamilyProfileModal({ onClose }: { onClose: () => void }) {
                <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 bg-white/40 p-4 rounded-3xl border border-white/60 max-h-[300px] overflow-y-auto">
                  {ICONS_LIST.map((opt) => {
                    const { id, name, icon: IconComp } = opt;
-                   const isIconoir = (opt as any).isIconoir;
+                   const isIconoir = 'isIconoir' in opt && Boolean(opt.isIconoir);
                    const isActive = settings.iconName === name;
                    return (
                     <button

@@ -21,7 +21,7 @@ const JSON_SCHEMA = {
   properties: {
     title: { type: "string" },
     cookTime: { type: "string", description: "The total cook time or prep time for the recipe (e.g. '30 mins', '1 hour'). If none is specified, estimate it based on the recipe steps, or output a blank string." },
-    category: { type: "string", enum: ["breakfast", "entrées", "sides", "desserts"] },
+    category: { type: "string", enum: ["entrées", "sides", "sauces", "snacks", "desserts", "smoothies", "dips"] },
     isHealthy: { type: "boolean" },
     imageUrl: { type: "string", description: "The high-resolution hero image URL of the recipe." },
     ingredients: {

@@ -53,6 +53,7 @@ export function ThemeProvider({ subdomain, children }: { subdomain: string; chil
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (context === undefined) {

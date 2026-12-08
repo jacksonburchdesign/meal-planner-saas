@@ -22,7 +22,7 @@ export function Navbar() {
   const tenantAccentColor = settings?.themeColor || '#10b981';
 
   const navItems = [
-    { name: 'Hub', path: '/', iconOutline: HomeOutline, iconSolid: HomeSolid },
+    { name: 'Plan', path: '/', iconOutline: HomeOutline, iconSolid: HomeSolid },
     { name: 'Recipes', path: '/recipes', iconOutline: BookOutline, iconSolid: BookSolid },
     { name: 'Connect', path: '/connections', iconOutline: GroupOutline, iconSolid: GroupSolid },
     { name: 'History', path: '/history', iconOutline: ClockOutline, iconSolid: ClockSolid },

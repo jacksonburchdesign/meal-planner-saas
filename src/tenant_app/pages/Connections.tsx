@@ -7,8 +7,9 @@ import { Check, Xmark, Mail, UserPlus, Book, MoreHoriz } from 'iconoir-react';
 import { useTenantData } from '../../context/TenantDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useFamilySettings } from '../hooks';
+import type { FamilyConnection, FamilyDocument, SharedRecipeItem } from '../types';
 
-function PendingRequestItem({ req, handleRespond }: { req: any, handleRespond: (id: string, accept: boolean) => void }) {
+function PendingRequestItem({ req, handleRespond }: { req: FamilyConnection, handleRespond: (id: string, accept: boolean) => void }) {
   const [currentName, setCurrentName] = useState<string | null>(null);
   const { primaryColor } = useTheme();
   
@@ -58,8 +59,8 @@ function PendingRequestItem({ req, handleRespond }: { req: any, handleRespond: (
   );
 }
 
-function ConnectionItem({ conn, familyId, onDisconnect }: { conn: any, familyId: string, onDisconnect: (id: string) => void }) {
-  const [partnerFamily, setPartnerFamily] = useState<any>(null);
+function ConnectionItem({ conn, familyId, onDisconnect }: { conn: FamilyConnection, familyId: string, onDisconnect: (id: string) => void }) {
+  const [partnerFamily, setPartnerFamily] = useState<FamilyDocument | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const otherId = conn.toFamilyId === familyId ? conn.fromFamilyId : conn.toFamilyId;
   const initialName = conn.toFamilyId === familyId ? conn.fromFamilyName : conn.toFamilyName;
@@ -68,7 +69,7 @@ function ConnectionItem({ conn, familyId, onDisconnect }: { conn: any, familyId:
     if (!otherId) return;
     getDoc(doc(db, 'families', otherId)).then(d => {
       if (d.exists()) {
-        setPartnerFamily(d.data());
+        setPartnerFamily({ id: d.id, ...d.data() } as FamilyDocument);
       }
     }).catch(console.error);
   }, [otherId]);
@@ -93,7 +94,7 @@ function ConnectionItem({ conn, familyId, onDisconnect }: { conn: any, familyId:
             <button 
               onClick={() => {
                 setMenuOpen(false);
-                onDisconnect(conn.id);
+                if (conn.id) onDisconnect(conn.id);
               }}
               className="w-full text-left px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
             >
@@ -144,15 +145,15 @@ export function Connections() {
       await sendReq({ email });
       setEmail('');
       alert('Connection request sent!');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
-      alert(error.message || 'Failed to send request');
+      alert(error instanceof Error ? error.message : 'Failed to send request');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleApproveSharedRecipe = async (sharedItem: any) => {
+  const handleApproveSharedRecipe = async (sharedItem: SharedRecipeItem) => {
     try {
       await addDoc(collection(db, 'recipes'), sharedItem.recipeData);
       await deleteDoc(doc(db, 'sharedRecipes', sharedItem.id));

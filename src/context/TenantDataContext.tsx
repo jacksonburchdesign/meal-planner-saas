@@ -4,7 +4,7 @@ import { collection, query, where, onSnapshot, orderBy, limit, doc, or } from 'f
 import { db } from '../tenant_app/services/firebase/config';
 import { useTheme } from './ThemeContext';
 import { useAuth } from '../tenant_app/contexts/AuthContext';
-import type { Recipe, WeeklyMealPlan, AppNotification, FamilyConnection } from '../tenant_app/types';
+import type { Recipe, WeeklyMealPlan, AppNotification, FamilyConnection, SharedRecipeItem, FamilyDocument } from '../tenant_app/types';
 
 interface TenantDataState {
   recipes: Recipe[];
@@ -18,10 +18,10 @@ interface TenantDataState {
   notificationsLoading: boolean;
 
   connections: FamilyConnection[];
-  sharedRecipesInbox: any[];
+  sharedRecipesInbox: SharedRecipeItem[];
   connectionsLoading: boolean;
   
-  familySettings: any | null;
+  familySettings: FamilyDocument | null;
   familySettingsLoading: boolean;
 }
 
@@ -44,15 +44,14 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
   const [notificationsLoading, setNotificationsLoading] = useState(true);
 
   const [connections, setConnections] = useState<FamilyConnection[]>([]);
-  const [sharedRecipesInbox, setSharedRecipesInbox] = useState<any[]>([]);
+  const [sharedRecipesInbox, setSharedRecipesInbox] = useState<SharedRecipeItem[]>([]);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   
-  const [familySettings, setFamilySettings] = useState<any | null>(null);
+  const [familySettings, setFamilySettings] = useState<FamilyDocument | null>(null);
   const [familySettingsLoading, setFamilySettingsLoading] = useState(true);
 
   useEffect(() => {
     if (!currentUser || !familyId) {
-      setIsProvisioned(false);
       return;
     }
     const unsub = onSnapshot(doc(db, 'users', currentUser.uid), (docSnap) => {
@@ -61,13 +60,10 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
     return () => unsub();
   }, [currentUser, familyId]);
 
+  const effectiveIsProvisioned = Boolean(currentUser && familyId && isProvisioned);
+
   useEffect(() => {
     if (!familyId) {
-      setRecipesLoading(false);
-      setWeeklyMealsLoading(false);
-      setNotificationsLoading(false);
-      setConnectionsLoading(false);
-      setFamilySettingsLoading(false);
       return;
     }
 
@@ -76,7 +72,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
       doc(db, 'families', familyId),
       (docSnap) => {
         if (docSnap.exists()) {
-          setFamilySettings({ id: docSnap.id, ...docSnap.data() });
+          setFamilySettings({ id: docSnap.id, ...docSnap.data() } as FamilyDocument);
         }
         setFamilySettingsLoading(false);
       },
@@ -84,7 +80,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
     );
 
     // Wait for the user to be fully provisioned before querying private collections
-    if (!isProvisioned) {
+    if (!effectiveIsProvisioned) {
       return () => settingsUnsub();
     }
 
@@ -148,7 +144,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
     const sharedInboxUnsub = onSnapshot(
       query(collection(db, 'sharedRecipes'), where('targetFamilyId', '==', familyId), where('status', '==', 'pending')),
       (snapshot) => {
-        setSharedRecipesInbox(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+        setSharedRecipesInbox(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as SharedRecipeItem)));
       },
       (error) => { console.error("Error fetching shared inbox:", error); }
     );
@@ -161,21 +157,22 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
       connectionsUnsub();
       sharedInboxUnsub();
     };
-  }, [familyId, isProvisioned]);
+  }, [familyId, effectiveIsProvisioned]);
 
   return (
     <TenantDataContext.Provider value={{
-      recipes, recipesLoading,
-      currentPlan, nextPlan, weeklyMealsLoading,
-      notifications, notificationsLoading,
-      connections, sharedRecipesInbox, connectionsLoading,
-      familySettings, familySettingsLoading
+      recipes, recipesLoading: Boolean(familyId) && recipesLoading,
+      currentPlan, nextPlan, weeklyMealsLoading: Boolean(familyId) && weeklyMealsLoading,
+      notifications, notificationsLoading: Boolean(familyId) && notificationsLoading,
+      connections, sharedRecipesInbox, connectionsLoading: Boolean(familyId) && connectionsLoading,
+      familySettings, familySettingsLoading: Boolean(familyId) && familySettingsLoading
     }}>
       {children}
     </TenantDataContext.Provider>
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTenantData() {
   const context = useContext(TenantDataContext);
   if (context === undefined) {

@@ -162,7 +162,7 @@ export function useFamilySettings() {
     
     if (familyId) {
       // Map back to families schema for persistence
-      const dbUpdates: any = {};
+      const dbUpdates: Record<string, unknown> = {};
       if (updates.familyName !== undefined) dbUpdates.familyName = updates.familyName;
       if (updates.themeColor !== undefined) dbUpdates['theme.primaryColor'] = updates.themeColor;
       if (updates.iconUrl !== undefined) dbUpdates['theme.iconUrl'] = updates.iconUrl;

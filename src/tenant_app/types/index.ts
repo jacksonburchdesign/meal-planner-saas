@@ -73,3 +73,44 @@ export interface FamilyConnection {
   status: 'pending' | 'active';
   createdAt: number;
 }
+
+export interface SharedRecipeItem {
+  id: string;
+  targetFamilyId: string;
+  fromFamilyId: string;
+  fromFamilyName: string;
+  recipeData: Omit<Recipe, 'id'> & { familyId: string };
+  status: 'pending' | 'approved' | 'declined';
+  createdAt: number;
+}
+
+export interface FamilyDocument {
+  id: string;
+  name?: string;
+  familyName?: string;
+  subdomain_slug?: string;
+  status?: 'unpaid' | 'active' | 'past_due' | 'canceled';
+  stripeCustomerId?: string;
+  authorizedEmails?: string[];
+  customTags?: string[];
+  primaryColor?: string;
+  themeColor?: string;
+  iconUrl?: string;
+  iconName?: string;
+  logo?: string;
+  demographics?: {
+    adults: number;
+    children: number;
+    notes?: string;
+  };
+  mealPreferences?: {
+    healthyMealsPerWeek: number;
+    indulgentMealsPerWeek: number;
+  };
+  theme?: {
+    primaryColor?: string;
+    secondaryColor?: string;
+    iconUrl?: string;
+    iconName?: string;
+  };
+}

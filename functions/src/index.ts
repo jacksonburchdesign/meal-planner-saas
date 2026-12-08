@@ -5,7 +5,7 @@ import express from "express";
 import cors from "cors";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { extractRecipeFromText, extractRecipeFromImages } from "./ai";
-import { scrapeRecipeTextAndImage, extractPinterestBoardLinks } from "./scrapers";
+import { scrapeRecipeTextAndImage, extractPinterestBoardLinks, ScrapeError } from "./scrapers";
 import { generateWeeklyPlanWithAI, type RecipePayload } from "./ai-planner";
 
 // Initialize Firebase Admin
@@ -163,6 +163,43 @@ app.post("/webhook", express.raw({ type: "application/json" }), async (req: expr
     }
   }
 
+  // Handle subscription lifecycle events
+  if (event.type === "customer.subscription.deleted" || event.type === "invoice.payment_failed") {
+    const obj = event.data.object as { customer?: string | Stripe.Customer | Stripe.DeletedCustomer | null };
+    const customerId = typeof obj.customer === "string" ? obj.customer : obj.customer?.id;
+
+    if (customerId) {
+      const nextStatus = event.type === "customer.subscription.deleted" ? "canceled" : "past_due";
+      console.log(`Updating family status to '${nextStatus}' for Stripe customer: ${customerId}`);
+      try {
+        const familiesSnap = await admin.firestore()
+          .collection("families")
+          .where("stripeCustomerId", "==", customerId)
+          .get();
+
+        const batch = admin.firestore().batch();
+        for (const familyDoc of familiesSnap.docs) {
+          batch.update(familyDoc.ref, { status: nextStatus });
+
+          if (event.type === "customer.subscription.deleted") {
+            const usersSnap = await admin.firestore()
+              .collection("users")
+              .where("familyId", "==", familyDoc.id)
+              .get();
+            usersSnap.forEach((uDoc) => {
+              batch.update(uDoc.ref, { subscriptionTier: "free" });
+            });
+          }
+        }
+        await batch.commit();
+      } catch (dbError) {
+        console.error("Failed to update subscription status:", dbError);
+        res.status(500).send("Database Update Failed");
+        return;
+      }
+    }
+  }
+
   // Return a 200 response to acknowledge receipt of the event
   res.json({ received: true });
 });
@@ -177,9 +214,9 @@ export const importRecipeFromUrl = functions.https.onCall(async (request: functi
     throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
   }
 
-  const { url } = request.data;
-  if (!url) {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing url');
+  const { url, rawText } = request.data as { url?: string; rawText?: string };
+  if (!url && !rawText?.trim()) {
+    throw new functions.https.HttpsError('invalid-argument', 'Missing url or recipe text');
   }
 
   // Look up user securely to get familyId
@@ -190,23 +227,31 @@ export const importRecipeFromUrl = functions.https.onCall(async (request: functi
   }
   const myFamilyId = userData.familyId;
 
-  // Strip query parameters and hash fragments
-  let cleanUrl = url;
   try {
-    const parsed = new URL(url);
-    cleanUrl = parsed.origin + parsed.pathname;
-  } catch(e) { /* ignore invalid URL formats here, let fetch handle it */ }
+    let textToParse = rawText?.trim() || '';
+    let ogImageUrl: string | undefined;
 
-  try {
-    const { text, imageUrl } = await scrapeRecipeTextAndImage(cleanUrl);
-    const parsedRecipe = await extractRecipeFromText(text, imageUrl);
+    if (!textToParse && url) {
+      // Strip query parameters and hash fragments
+      let cleanUrl = url;
+      try {
+        const parsed = new URL(url);
+        cleanUrl = parsed.origin + parsed.pathname;
+      } catch { /* ignore invalid URL formats here, let fetch handle it */ }
+
+      const scraped = await scrapeRecipeTextAndImage(cleanUrl);
+      textToParse = scraped.text;
+      ogImageUrl = scraped.imageUrl;
+    }
+
+    const parsedRecipe = await extractRecipeFromText(textToParse, ogImageUrl);
     
     // Supplement data
     const finalRecipe = {
       ...parsedRecipe,
       familyId: myFamilyId,
       source: 'url',
-      sourceUrl: url,
+      ...(url ? { sourceUrl: url } : {}),
       tags: [],
       createdAt: Date.now(),
       updatedAt: Date.now()
@@ -216,7 +261,13 @@ export const importRecipeFromUrl = functions.https.onCall(async (request: functi
     return { id: docRef.id };
   } catch (error) {
     console.error("URL Import Error:", error);
-    throw new functions.https.HttpsError('internal', 'Failed to extract recipe from URL.');
+    if (error instanceof ScrapeError && (error.status === 401 || error.status === 403 || error.status === 429)) {
+      throw new functions.https.HttpsError(
+        'failed-precondition',
+        'This website blocks automatic recipe importing. Switch to "Paste Text" and paste the recipe directly!'
+      );
+    }
+    throw new functions.https.HttpsError('internal', 'Failed to extract recipe. Try pasting the recipe text directly.');
   }
 });
 
@@ -291,7 +342,7 @@ export const processPinterestImport = onDocumentCreated(
           try {
              const parsed = new URL(u);
              uniqueCleanLinks.add(parsed.origin + parsed.pathname);
-          } catch(e) {
+          } catch {
              uniqueCleanLinks.add(u); // fallback to raw string if malformed
           }
        });
@@ -304,6 +355,18 @@ export const processPinterestImport = onDocumentCreated(
          status: 'pending' | 'success' | 'error';
          recipeId?: string;
          errorMsg?: string;
+       }
+
+       if (limitedUrls.length === 0) {
+         await importRef.update({
+           status: 'done',
+           urls: [{
+             link: data.boardUrl,
+             status: 'error',
+             errorMsg: 'No recipe links found on this board. Make sure the Pinterest board is public.'
+           }]
+         });
+         return null;
        }
 
        const urlQueue: PinterestQueueItem[] = limitedUrls.map(link => ({ link, status: 'pending' }));
@@ -378,10 +441,14 @@ export const generateWeeklyPlan = functions.https.onCall(async (request: functio
   const indulgentTarget = familyDoc.data()?.mealPreferences?.indulgentMealsPerWeek ?? 2;
 
   const recipesSnap = await admin.firestore().collection('recipes').where('familyId', '==', familyId).get();
-  const allRecipes = recipesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const allRecipes = recipesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as RecipePayload[];
+  const entreeCount = allRecipes.filter(r => r.category?.toLowerCase() === 'entrées').length;
   
-  if (allRecipes.length < 7) {
-     throw new functions.https.HttpsError('failed-precondition', 'You need at least 7 recipes in your library to generate a plan.');
+  if (entreeCount < 7) {
+     throw new functions.https.HttpsError(
+       'failed-precondition',
+       `You need at least 7 entrée recipes in your library to generate a 7-day plan (you currently have ${entreeCount}).`
+     );
   }
 
   const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);

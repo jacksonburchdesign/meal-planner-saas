@@ -3,15 +3,16 @@ import { SnapRecipeCamera } from '../components/recipe/SnapRecipeCamera';
 import { ImportRecipeUrl } from '../components/recipe/ImportRecipeUrl';
 import { ImportPinterestBoard } from '../components/recipe/ImportPinterestBoard';
 import { ManualRecipeInput } from '../components/recipe/ManualRecipeInput';
-import { useNavigate } from 'react-router-dom';
-import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, type NavigateFunction } from 'react-router-dom';
+import { useState, useMemo } from 'react';
 import { useTenantData } from '../../context/TenantDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase/config';
 import { motion } from 'framer-motion';
 import type { Variants } from 'framer-motion';
-import { Clock } from 'iconoir-react';
+import { Clock, Search, Xmark } from 'iconoir-react';
+import type { Recipe } from '../types';
 
 // Generates a beautiful deterministic dual-tone gradient based on the recipe title using COMPLEMENTARY colors
 // Teal (#0097b2) Complement -> Coral/Red-Orange
@@ -61,7 +62,7 @@ const itemV: Variants = {
   show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
 };
 
-function RecipeCard({ recipe, navigate }: { recipe: any; navigate: any }) {
+function RecipeCard({ recipe, navigate }: { recipe: Recipe; navigate: NavigateFunction }) {
   return (
     <motion.div 
       variants={itemV}
@@ -101,6 +102,7 @@ export function AllRecipes() {
   const { familyId, primaryColor } = useTheme();
   const navigate = useNavigate();
   const [activeFilters, setActiveFilters] = useState<string[]>(['All']);
+  const [searchQuery, setSearchQuery] = useState('');
   const [displayLimit, setDisplayLimit] = useState(20);
 
   // Dynamically calculate tags: standard categories + familySettings.customTags + any tags already on recipes
@@ -128,18 +130,15 @@ export function AllRecipes() {
        await updateDoc(doc(db, 'families', familyId), { customTags: updatedTags });
        // Auto-select the newly created tag
        setActiveFilters(prev => prev.includes('All') ? [newTag] : [...prev, newTag]);
+       setDisplayLimit(20);
     } catch(err) {
        console.error("Failed to add global tag:", err);
        alert("Failed to add tag. Please try again.");
     }
   };
 
-  // Reset limit when filters change
-  useEffect(() => {
-    setDisplayLimit(20);
-  }, [activeFilters]);
-
   const toggleFilter = (tag: string) => {
+    setDisplayLimit(20);
     if (tag === 'All') {
       setActiveFilters(['All']);
       return;
@@ -156,9 +155,24 @@ export function AllRecipes() {
   };
 
   const filteredRecipes = useMemo(() => {
-    if (activeFilters.includes('All')) return recipes;
+    const queryText = searchQuery.trim().toLowerCase();
 
     return recipes.filter(r => {
+      // Search query filter (matches title, category, tags, or ingredient names)
+      if (queryText) {
+        const matchesTitle = r.title.toLowerCase().includes(queryText);
+        const matchesCategory = r.category.toLowerCase().includes(queryText);
+        const matchesTag = (r.tags || []).some(t => t.toLowerCase().includes(queryText));
+        const matchesIngredient = (r.ingredients || []).some(ing =>
+          ing.name.toLowerCase().includes(queryText)
+        );
+        if (!matchesTitle && !matchesCategory && !matchesTag && !matchesIngredient) {
+          return false;
+        }
+      }
+
+      if (activeFilters.includes('All')) return true;
+
       // Handle "Health" domain logic (OR within domain)
       const healthFilters = activeFilters.filter(f => f === 'Healthy' || f === 'Indulgent');
       let passesHealth = true;
@@ -183,7 +197,7 @@ export function AllRecipes() {
       // Recipe must pass BOTH domain checks (AND across domains)
       return passesHealth && passesCategory;
     });
-  }, [recipes, activeFilters]);
+  }, [recipes, activeFilters, searchQuery]);
 
   const displayedRecipes = useMemo(() => {
     return filteredRecipes.slice(0, displayLimit);
@@ -203,6 +217,35 @@ export function AllRecipes() {
     >
       {/* Background Mesh */}
       <div className="fixed inset-0 z-0 pointer-events-none bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary-50 via-zinc-50 to-zinc-50 opacity-60" />
+
+      {/* Search Bar */}
+      <div className="relative z-10 mb-3">
+        <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setDisplayLimit(20);
+          }}
+          placeholder="Search recipes, ingredients, or tags..."
+          aria-label="Search saved recipes"
+          className="w-full pl-11 pr-10 py-3 bg-white/90 backdrop-blur-md border border-stone-200/70 rounded-2xl text-[14px] font-medium text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-stone-300 transition-all"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setDisplayLimit(20);
+            }}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 rounded-full hover:bg-stone-100 transition-colors"
+            aria-label="Clear search"
+          >
+            <Xmark className="w-4 h-4 stroke-[2.5]" />
+          </button>
+        )}
+      </div>
 
       {/* Horizontal Tag Cloud */}
       <div className="relative z-10 mb-4 -mx-4 px-4 overflow-x-auto flex items-center gap-2 pb-2 pl-4 pr-4 scrollbar-width-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none']">
@@ -232,8 +275,25 @@ export function AllRecipes() {
            <p className="text-zinc-500 text-center py-8 font-medium">Loading collection...</p>
         ) : filteredRecipes.length === 0 ? (
            <div className="text-center py-16 bg-white/70 backdrop-blur-xl border border-dashed border-zinc-200/60 rounded-3xl mt-4 shadow-xl shadow-zinc-200/20">
-             <p className="text-zinc-900 font-semibold mb-2 text-lg">No recipes yet.</p>
-             <p className="text-[15px] font-medium text-zinc-500">Tap the camera icon to snap<br />a photo of a recipe card!</p>
+             {searchQuery.trim() || !activeFilters.includes('All') ? (
+               <>
+                 <p className="text-zinc-900 font-semibold mb-2 text-lg">No matching recipes found.</p>
+                 <p className="text-[15px] font-medium text-zinc-500 mb-4">Try a different search term or clear your filters.</p>
+                 <button
+                   type="button"
+                   onClick={() => { setSearchQuery(''); setActiveFilters(['All']); setDisplayLimit(20); }}
+                   style={{ backgroundColor: primaryColor || '#3b82f6' }}
+                   className="px-4 py-2 rounded-full text-white text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
+                 >
+                   Clear Search &amp; Filters
+                 </button>
+               </>
+             ) : (
+               <>
+                 <p className="text-zinc-900 font-semibold mb-2 text-lg">No recipes yet.</p>
+                 <p className="text-[15px] font-medium text-zinc-500">Tap the camera icon to snap<br />a photo of a recipe card!</p>
+               </>
+             )}
            </div>
         ) : (
           <>

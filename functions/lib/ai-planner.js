@@ -73,14 +73,21 @@ Current Week Recipe IDs: ${JSON.stringify(currentPlanRecipes)}
         if (!text) {
             throw new Error("No response from AI");
         }
-        // Try to parse the array of strings
         const selectedIds = JSON.parse(text);
-        if (!Array.isArray(selectedIds) || selectedIds.length !== 7) {
-            console.error("AI returned malformed JSON or not exactly 7 IDs:", text);
-            // Fallback
+        const validEntreeIds = new Set(recipes.filter((r) => { var _a; return ((_a = r.category) === null || _a === void 0 ? void 0 : _a.toLowerCase()) === "entrées"; }).map((r) => r.id));
+        const validSideIds = new Set(recipes.filter((r) => { var _a; return ((_a = r.category) === null || _a === void 0 ? void 0 : _a.toLowerCase()) === "sides"; }).map((r) => r.id));
+        if (!Array.isArray(selectedIds) ||
+            selectedIds.length !== 7 ||
+            selectedIds.some((item) => !(item === null || item === void 0 ? void 0 : item.recipeId) || !validEntreeIds.has(item.recipeId))) {
+            console.error("AI returned malformed JSON, invalid recipe IDs, or not exactly 7 IDs:", text);
             return fallbackSelection(recipes, healthyTarget, indulgentTarget);
         }
-        return selectedIds;
+        return selectedIds.map((item) => ({
+            recipeId: item.recipeId,
+            sideIds: Array.isArray(item.sideIds)
+                ? item.sideIds.filter((sid) => validSideIds.has(sid)).slice(0, 3)
+                : [],
+        }));
     }
     catch (error) {
         console.error("Error calling Gemini:", error);

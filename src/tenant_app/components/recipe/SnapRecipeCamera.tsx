@@ -1,13 +1,16 @@
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { Camera, RefreshDouble, Plus, Check, Trash, Xmark } from 'iconoir-react';
 import { Button } from '../common';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../../services/firebase/config';
 
 export function SnapRecipeCamera() {
   const [parsing, setParsing] = useState(false);
   const [pendingImages, setPendingImages] = useState<{base64: string, mimeType: string, dataUrl: string}[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
 
   const handleCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -26,9 +29,9 @@ export function SnapRecipeCamera() {
               img.onload = () => {
                 const canvas = document.createElement('canvas');
                 const MAX_WIDTH = 1000;
-                const scaleSize = MAX_WIDTH / img.width;
-                canvas.width = MAX_WIDTH;
-                canvas.height = img.height * scaleSize;
+                const scaleSize = Math.min(1, MAX_WIDTH / img.width);
+                canvas.width = Math.round(img.width * scaleSize);
+                canvas.height = Math.round(img.height * scaleSize);
                 
                 const ctx = canvas.getContext('2d');
                 ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -59,12 +62,17 @@ export function SnapRecipeCamera() {
     if (pendingImages.length === 0) return;
     setParsing(true);
     try {
-      const functions = getFunctions();
-      const parseScannedRecipe = httpsCallable(functions, 'parseScannedRecipe');
+      const parseScannedRecipe = httpsCallable<
+        { images: { base64: string; mimeType: string }[] },
+        { id: string }
+      >(functions, 'parseScannedRecipe');
       
       const payload = pendingImages.map(img => ({ base64: img.base64, mimeType: img.mimeType }));
-      await parseScannedRecipe({ images: payload });
+      const response = await parseScannedRecipe({ images: payload });
       setPendingImages([]); // Clear on success
+      if (response.data?.id) {
+        navigate(`/recipes/${response.data.id}`);
+      }
     } catch (error) {
       console.error(error);
       alert("Failed to parse recipe segments.");
@@ -101,7 +109,7 @@ export function SnapRecipeCamera() {
             style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}
           >
           <div className="flex justify-between items-center mb-6 mt-[env(safe-area-inset-top)] flex-none">
-             <h2 className="text-white text-xl font-bold">Scanned Pages ({pendingImages.length}/2)</h2>
+             <h2 className="text-white text-xl font-bold">Scanned Pages ({pendingImages.length}/5)</h2>
              <button onClick={() => setPendingImages([])} className="p-2 text-zinc-400 hover:text-white transition-colors">
                <Xmark className="w-6 h-6 stroke-[2.5]" />
              </button>
@@ -134,7 +142,7 @@ export function SnapRecipeCamera() {
           </div>
 
           <div className="mt-6 pt-4 border-t border-white/10 flex gap-3 mb-6 flex-none">
-             {pendingImages.length < 2 && (
+             {pendingImages.length < 5 && (
                <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="flex-1 bg-white/10 border-white/20 text-white hover:bg-white/20 py-4 rounded-2xl">
                  Take Another
                </Button>
